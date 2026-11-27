@@ -1,0 +1,37 @@
+name: Backup de base de datos
+
+# Tarea programada (cron): todos los días a las 02:00 hora de Lima (07:00 UTC).
+# También puede ejecutarse a mano desde la pestaña Actions (Run workflow).
+on:
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generar copia de seguridad con pg_dump
+        env:
+          DB_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          # La versión del cliente debe ser igual o mayor a la versión de PostgreSQL de Neon.
+          docker run --rm -e DB_URL="$DB_URL" postgres:17 \
+            sh -c 'pg_dump "$DB_URL" --format=custom --no-owner' > backup.dump
+          ls -lh backup.dump
+
+      - name: Cifrar la copia (AES-256)
+        env:
+          BACKUP_PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          openssl enc -aes-256-cbc -pbkdf2 -salt \
+            -pass env:BACKUP_PASS \
+            -in backup.dump -out sgat-backup-$(date +%F).dump.enc
+          rm backup.dump
+
+      - name: Guardar la copia cifrada (30 días)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sgat-backup
+          path: sgat-backup-*.dump.enc
+          retention-days: 30
