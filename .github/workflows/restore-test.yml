@@ -35,7 +35,7 @@ jobs:
           RESTORE_URL: ${{ secrets.NEON_RESTORE_URL }}
         run: |
           docker run --rm -e RESTORE_URL="$RESTORE_URL" -v "$PWD":/work postgres:18 \
-            sh -c 'pg_restore --no-owner --clean --if-exists -d "$RESTORE_URL" /work/backup.dump'
+            sh -c 'pg_restore --no-owner --no-privileges --clean --if-exists -d "$RESTORE_URL" /work/backup.dump'
 
       - name: Verificar las tablas restauradas
         env:
