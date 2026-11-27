@@ -1,0 +1,45 @@
+name: Prueba de restauración
+
+# Se ejecuta a mano (Run workflow). Restaura la última copia exitosa en una
+# base de datos de PRUEBA, nunca en la de producción.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar la última copia exitosa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "Backup de base de datos" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          echo "Usando la copia de la ejecución $RUN_ID"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name sgat-backup
+          ls -lh
+
+      - name: Descifrar la copia
+        env:
+          BACKUP_PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASS \
+            -in sgat-backup-*.dump.enc -out backup.dump
+          ls -lh backup.dump
+
+      - name: Restaurar en la base de datos de prueba
+        env:
+          RESTORE_URL: ${{ secrets.NEON_RESTORE_URL }}
+        run: |
+          docker run --rm -e RESTORE_URL="$RESTORE_URL" -v "$PWD":/work postgres:18 \
+            sh -c 'pg_restore --no-owner --clean --if-exists -d "$RESTORE_URL" /work/backup.dump'
+
+      - name: Verificar las tablas restauradas
+        env:
+          RESTORE_URL: ${{ secrets.NEON_RESTORE_URL }}
+        run: |
+          docker run --rm -e RESTORE_URL="$RESTORE_URL" postgres:18 \
+            sh -c 'psql "$RESTORE_URL" -c "\dt" -c "SELECT count(*) AS tablas_restauradas FROM information_schema.tables WHERE table_schema = '"'"'public'"'"';"'
