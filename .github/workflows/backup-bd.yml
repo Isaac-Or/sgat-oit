@@ -16,7 +16,7 @@ jobs:
           DB_URL: ${{ secrets.NEON_DATABASE_URL }}
         run: |
           # La versión del cliente debe ser igual o mayor a la versión de PostgreSQL de Neon.
-          docker run --rm -e DB_URL="$DB_URL" postgres:17 \
+          docker run --rm -e DB_URL="$DB_URL" postgres:18 \
             sh -c 'pg_dump "$DB_URL" --format=custom --no-owner' > backup.dump
           ls -lh backup.dump
 
